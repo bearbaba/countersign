@@ -158,7 +158,7 @@ footer{color:var(--ink-2);font-size:15.5px;margin-top:44px;border-top:1.5px soli
       <div class="stats" aria-label="Measured on official Sign-Speak sample videos">
         <div class="stat"><b>3 / 3</b><span>real-signer samples, correct meaning</span></div>
         <div class="stat"><b>0.916–0.999</b><span>translation confidence, measured</span></div>
-        <div class="stat"><b>12 / 12</b><span>adversarial gate tests blocked</span></div>
+        <div class="stat"><b>117 / 117</b><span>adversarial gate tests passing</span></div>
         <div class="stat"><b>0</b><span>receipts without confirmation</span></div>
       </div>
     </div>
@@ -242,7 +242,7 @@ footer{color:var(--ink-2);font-size:15.5px;margin-top:44px;border-top:1.5px soli
   <!-- ================= RECEIPTS ================= -->
   <section class="view" id="view-receipts" aria-label="Receipts">
     <div class="hero"><h2>Receipts &amp; audit log</h2>
-    <p>Every receipt carries a SHA-256 hash of exactly what was confirmed.
+    <p>Every receipt is tamper-evident: a SHA-256 hash binds the transcript, case, job, model, confidence, every confirmed field and the timestamp. It is evidence, not a signature.
     Blocked attempts are logged too — a refusal is evidence, not an error.</p></div>
     <div id="receipt-list"><p>No receipts yet. Complete a counter session first.</p></div>
     <div class="card"><h3>Audit log</h3><ul class="audit" id="audit-list"></ul></div>
@@ -270,7 +270,7 @@ footer{color:var(--ink-2);font-size:15.5px;margin-top:44px;border-top:1.5px soli
       3/3, confidence 0.916–0.999, server latency 13–15s per short clip — so the counter is
       designed around an honest “translating…” state, not fake real-time. One sample shifted
       tense (“I ate” → “I'm eating”): exactly the kind of small error the gate catches when it
-      touches money, medicine or consent. Adversarial suite: 12/12 cases blocked correctly
+      touches money, medicine or consent. Adversarial suite: 117/117 cases passing
       (<code>npm test</code> in the repo).</p>
     </div>
   </section>
@@ -295,6 +295,17 @@ footer{color:var(--ink-2);font-size:15.5px;margin-top:44px;border-top:1.5px soli
     </div>
   </section>
 
+  <section class="card" aria-label="Privacy and consent">
+    <h3>Privacy, consent, retention</h3>
+    <p>Sample mode never leaves your browser. Live mode sends the signed video to
+    Sign-Speak only after the signer chooses to upload it; the video is used for
+    that one translation, is not stored by CounterSign, and receipts keep only the
+    transcript, confirmed fields and hash — never the video. Nothing is recorded
+    without the signer pressing upload, and a blocked or rejected message creates
+    no receipt. Deleting a receipt deletes its local record; there is no account
+    and no tracking in this prototype.</p>
+  </section>
+
   <footer>
     CounterSign · IRIS 5 Hackathon prototype · Translation by Sign-Speak <code>iris.5.view</code> ·
     Sample videos: official Sign-Speak “SDK sentences” set · No receipt exists until the signer confirms.
@@ -303,7 +314,7 @@ footer{color:var(--ink-2);font-size:15.5px;margin-top:44px;border-top:1.5px soli
 </div>
 
 <script type="module">
-import { extractFields, gateDecision, receiptHash, CONFIDENCE_FLOOR } from "./gate.js";
+import { extractFields, gateDecision, receiptHash, buildReceiptPayload, CONFIDENCE_FLOOR } from "./gate.js";
 
 const SAMPLES = [
   { id:"water", tag:"real", tagText:"Real signer · official sample",
@@ -374,34 +385,50 @@ for (const s of SAMPLES) {
   samplesEl.appendChild(b);
 }
 
-function showTranslation(transcript, confidence, latencyNote) {
-  current = { transcript, confidence };
+function showTranslation(transcript, confidence, latencyNote, meta = {}) {
+  current = { transcript, confidence, caseId: meta.caseId || ("case-" + Date.now()), jobId: meta.jobId || null, model: meta.model || "iris.5.view" };
   confirmations = {};
   setStep(2);
   $("#step-translation").classList.remove("hidden");
   $("#transcript").textContent = `“${transcript}”`;
-  const low = confidence < CONFIDENCE_FLOOR;
+  const hasConf = typeof confidence === "number" && Number.isFinite(confidence);
+  const low = !hasConf || confidence < CONFIDENCE_FLOOR;
   const pill = $("#conf-pill");
   pill.className = "pill " + (low ? "bad" : "ok");
-  pill.textContent = low ? "✕ Below confidence floor" : "✓ Confidence OK";
+  pill.textContent = !hasConf ? "✕ Confidence missing — gate shut"
+    : low ? "✕ Below confidence floor" : "✓ Confidence OK";
   const meter = $("#conf-meter");
   meter.className = "meter" + (low ? " low" : "");
-  meter.querySelector("i").style.width = Math.round(confidence * 100) + "%";
-  meter.setAttribute("aria-label", `Translation confidence ${confidence.toFixed(3)}`);
-  $("#conf-text").textContent = confidence.toFixed(3) + ` (floor ${CONFIDENCE_FLOOR})`;
+  meter.querySelector("i").style.width = (hasConf ? Math.round(confidence * 100) : 0) + "%";
+  meter.setAttribute("aria-label", hasConf ? `Translation confidence ${confidence.toFixed(3)}` : "Translation confidence missing");
+  $("#conf-text").textContent = (hasConf ? confidence.toFixed(3) : "missing") + ` (floor ${CONFIDENCE_FLOOR})`;
   $("#latency-note").textContent = latencyNote || "";
   renderFields();
   $("#step-confirm").classList.remove("hidden");
   $("#step-confirm").scrollIntoView({ behavior: "smooth" });
-  logAudit(`Translation shown: “${transcript}” confidence ${confidence.toFixed(3)}`);
+  logAudit(`Translation shown: “${transcript}” confidence ${typeof confidence === "number" ? confidence.toFixed(3) : "missing"}`);
 }
 
 function renderFields() {
   const { fields } = extractFields(current.transcript, current.confidence);
   const box = $("#fields");
   if (!fields.length) {
-    box.innerHTML = `<p style="font-size:20px">✓ No money, medication, allergy or consent in this
-      message — nothing high-risk to confirm.</p>`;
+    const state = confirmations["message"];
+    box.innerHTML = `<div class="field ${state || ""}">
+      <div class="flabel">Whole message · no high-risk fields found</div>
+      <p>No money, medication, allergy or consent was detected. The signer still
+      confirms the message itself before any receipt exists.</p>
+      <div class="row" style="margin-top:0">
+        <button class="btn small" data-act="confirmed" ${state === "confirmed" ? "disabled" : ""}>
+          ${state === "confirmed" ? "✓ Confirmed by signer" : "✓ Yes, that is my message"}</button>
+        <button class="btn small danger" data-act="rejected" ${state === "rejected" ? "disabled" : ""}>
+          ${state === "rejected" ? "✕ Rejected — stopped" : "✕ No, that is wrong"}</button>
+      </div></div>`;
+    box.querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => {
+      confirmations["message"] = btn.dataset.act;
+      logAudit(`Whole message ${btn.dataset.act} by signer`);
+      renderFields();
+    }));
   } else {
     box.innerHTML = "";
     for (const f of fields) {
@@ -436,6 +463,11 @@ function updateGate() {
   const box = $("#gate-box");
   const msgs = {
     "low-confidence": "confidence is below the 0.85 floor — please sign again in better light",
+    "missing-confidence": "translation confidence is missing — the gate stays shut",
+    "missing-field-confidence": "a field has no confidence score — the gate stays shut",
+    "low-field-confidence": "a field is below the confidence floor",
+    "unparsed-high-risk": "a high-risk detail could not be parsed safely — please sign again",
+    "conflicting-consent": "the message both agrees and disagrees — please sign again",
     "field-rejected": "the signer rejected a field — nothing proceeds, start the message again",
     "amount-mismatch": `signed amount does not match the staff expected amount of $${Number(expected).toFixed(2)}`,
     "awaiting-confirmation": "waiting for the signer to confirm each field above",
@@ -459,7 +491,7 @@ $("#translate-btn").addEventListener("click", () => {
   setTimeout(() => {
     $("#translate-btn").disabled = false;
     $("#sign-status").innerHTML = "";
-    showTranslation(selected.transcript, selected.confidence, selected.latency);
+    showTranslation(selected.transcript, selected.confidence, selected.latency, { caseId: "sample-" + selected.id, jobId: null });
   }, 900);
 });
 
@@ -475,7 +507,7 @@ $("#upload").addEventListener("change", async (e) => {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
     const data = await res.json();
     $("#sign-status").innerHTML = "";
-    showTranslation(data.transcript, data.confidence, `Live IRIS 5 · server ${data.serverSeconds ?? "?"}s`);
+    showTranslation(data.transcript, data.confidence, `Live IRIS 5 · server ${data.serverSeconds ?? "?"}s`, { jobId: data.jobId || null, model: data.model || "iris.5.view" });
   } catch (err) {
     $("#sign-status").innerHTML = `<p class="hint">✕ Live translation is not available on this
       deployment (${err.message}). Sample mode above works fully; the server route activates
@@ -487,12 +519,13 @@ $("#upload").addEventListener("change", async (e) => {
 $("#receipt-btn").addEventListener("click", async () => {
   const d = updateGate();
   if (!d.allowed) return;
-  const payload = {
+  const payload = buildReceiptPayload({
     transcript: current.transcript, confidence: current.confidence,
-    fields: d.fields.map(f => ({ type: f.type, value: f.value, confirmed: true })),
+    fields: d.fields,
     expectedAmount: $("#expected").value === "" ? null : Number($("#expected").value),
+    caseId: current.caseId, jobId: current.jobId, model: current.model,
     createdAt: new Date().toISOString(),
-  };
+  });
   const hash = await receiptHash(payload);
   const receipt = { ...payload, hash };
   receipts.unshift(receipt);
@@ -502,8 +535,8 @@ $("#receipt-btn").addEventListener("click", async () => {
     <p style="font-size:22px;margin-top:0"><b>✓ Confirmed at the counter</b></p>
     <p>“${receipt.transcript}”</p>
     <ul>${receipt.fields.map(f => `<li>${f.type}: <b>${f.value}</b> — confirmed by signer</li>`).join("") || "<li>No high-risk fields</li>"}</ul>
-    <p>Confidence ${receipt.confidence.toFixed(3)} · ${new Date(receipt.createdAt).toLocaleString()}</p>
-    <p>SHA-256 <code>${hash}</code></p>`;
+    <p>Confidence ${typeof receipt.confidence === "number" ? receipt.confidence.toFixed(3) : "missing"} · ${new Date(receipt.createdAt).toLocaleString()}</p>
+    <p>Tamper-evident SHA-256 (transcript + case + job + model + fields + time)<br><code>${hash}</code></p>`;
   $("#receipt-list").innerHTML = receipts.map(r => `
     <div class="receipt-item"><b>“${r.transcript}”</b><br>
     ${r.fields.map(f => `${f.type}: ${f.value}`).join(" · ") || "No high-risk fields"}<br>

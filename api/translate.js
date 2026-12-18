@@ -58,7 +58,10 @@ export default async function handler(req, res) {
     const out = job.output || {};
     return res.status(200).json({
       transcript: out.text || out.transcript || "",
-      confidence: out.confidence ?? 0,
+      // Missing confidence stays null: the gate is fail-closed on it.
+      confidence: typeof out.confidence === "number" ? out.confidence : null,
+      jobId: job.id || null,
+      model: "iris.5.view",
       serverSeconds: Math.round((Date.now() - created) / 1000),
     });
   } catch (err) {
