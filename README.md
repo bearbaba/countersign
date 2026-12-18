@@ -8,7 +8,8 @@ money, medication, allergy and consent/refusal are extracted deterministically a
 must be confirmed **one field at a time** by the signer before any receipt exists.
 There is deliberately no "confirm all" button.
 
-Live sample mode: https://bearbaba.github.io/countersign/
+Live (real IRIS 5 translation + avatar, server-side key): https://countersign-pink.vercel.app
+Sample-mode mirror: https://bearbaba.github.io/countersign/
 
 ## Measured, not claimed
 
@@ -61,7 +62,9 @@ npm test   # 117 adversarial gate tests, all must pass
   lives only in the server environment (`SIGN_SPEAK_API_KEY`), never in the
   browser or this repo.
 - Sample mode replays the measured transcripts above, fully client-side.
-  Live upload + avatar activate when deployed (e.g. Vercel) with that one env var.
+  Live upload + avatar run on Vercel with that one env var (verified
+  18 Dec 2026: avatar generation 5.0s; translation job 14s server-side).
+  Uploads cap at 4 MB on this deployment (serverless body limit).
 
 ## Privacy, consent, retention
 
