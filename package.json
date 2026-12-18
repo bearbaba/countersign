@@ -1,0 +1,1 @@
+{"description":"CounterSign — a two-way ASL service counter with a high-risk confirmation gate, powered by Sign-Speak IRIS 5.","license":"MIT","name":"countersign","private":true,"scripts":{"dev":"python3 -m http.server 4173","test":"node --test tests/gate.test.mjs"},"type":"module","version":"1.0.0"}

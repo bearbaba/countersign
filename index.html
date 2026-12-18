@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CounterSign — ASL service counter with a confirmation gate</title>
+<meta name="description" content="A two-way ASL service counter powered by Sign-Speak IRIS 5. Money, medication, allergy and consent are confirmed one field at a time before any receipt exists.">
+<style>
+:root{
+  --ink:#10222e; --ink-2:#33505f; --paper:#f7f3ea; --card:#fffdf7;
+  --teal:#0b6e63; --teal-dark:#084f47; --gold:#c98a1b; --gold-soft:#f3e3bd;
+  --red:#b3261e; --red-soft:#fbe9e7; --green:#146c2e; --green-soft:#e4f2e4;
+  --line:#d8cfba; --focus:#ff8f00; --radius:18px;
+  --shadow:0 18px 45px rgba(16,34,46,.14);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+  background:radial-gradient(1100px 550px at 85% -10%,#e9dfc4 0,transparent 60%),
+             radial-gradient(900px 500px at -10% 110%,#cfe4dc 0,transparent 55%),var(--paper);
+  color:var(--ink);font-size:19px;line-height:1.55}
+a{color:var(--teal-dark)}
+:focus-visible{outline:4px solid var(--focus);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:-9999px;top:0;background:var(--ink);color:#fff;padding:12px 18px;z-index:50}
+.skip:focus{left:12px;top:12px}
+.layout{display:grid;grid-template-columns:290px 1fr;min-height:100vh}
+/* ---------- sidebar ---------- */
+aside{background:linear-gradient(180deg,#0d2b38,#0a3d3a 70%,#084f47);color:#eef6f2;
+  padding:30px 24px;display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:14px;align-items:center}
+.mark{width:54px;height:54px;flex:none;border-radius:16px;background:var(--gold-soft);
+  display:grid;place-items:center;font-size:30px}
+.brand h1{font-size:27px;margin:0;letter-spacing:.2px}
+.brand p{margin:2px 0 0;font-size:14.5px;color:#bcd8cf;line-height:1.35}
+nav{display:flex;flex-direction:column;gap:8px}
+nav button{all:unset;cursor:pointer;padding:13px 16px;border-radius:12px;font-size:18px;
+  display:flex;gap:12px;align-items:center;color:#eef6f2}
+nav button:hover{background:rgba(255,255,255,.09)}
+nav button[aria-current="page"]{background:#fff;color:var(--ink);font-weight:700}
+nav .badge{margin-left:auto;background:var(--gold);color:#241a02;border-radius:999px;
+  padding:1px 10px;font-size:14px;font-weight:800}
+.side-note{margin-top:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);
+  border-radius:14px;padding:16px;font-size:15.5px;line-height:1.5}
+.side-note strong{color:var(--gold-soft)}
+/* ---------- main ---------- */
+main{padding:38px clamp(20px,4vw,56px) 70px;max-width:1180px;width:100%;margin:0 auto}
+.hero h2{font-size:clamp(32px,4.4vw,50px);line-height:1.12;margin:0 0 12px;letter-spacing:-.5px}
+.hero h2 em{font-style:normal;color:var(--teal);box-shadow:inset 0 -12px 0 var(--gold-soft)}
+.hero p{font-size:21px;color:var(--ink-2);max-width:760px;margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 6px}
+.stat{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 18px}
+.stat b{font-size:24px;display:block;line-height:1.1}
+.stat span{font-size:14.5px;color:var(--ink-2)}
+.steps{display:flex;gap:0;margin:30px 0 18px;flex-wrap:wrap}
+.step{flex:1;min-width:150px;padding:12px 16px;border:1.5px solid var(--line);background:var(--card);
+  font-weight:700;font-size:16.5px;color:var(--ink-2)}
+.step:first-child{border-radius:14px 0 0 14px}.step:last-child{border-radius:0 14px 14px 0}
+.step.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.step.done{background:var(--green-soft);color:var(--green)}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:clamp(20px,3vw,34px);margin:18px 0}
+.card h3{margin:0 0 6px;font-size:26px}
+.card .sub{color:var(--ink-2);margin:0 0 20px}
+.samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.sample{all:unset;cursor:pointer;border:2px solid var(--line);border-radius:16px;padding:18px;
+  background:#fff;display:block}
+.sample:hover{border-color:var(--teal)}
+.sample[aria-pressed="true"]{border-color:var(--teal);background:#eef7f3;box-shadow:0 0 0 3px #bfe0d6}
+.sample .tag{display:inline-block;font-size:13px;font-weight:800;letter-spacing:.06em;
+  text-transform:uppercase;padding:3px 10px;border-radius:999px;margin-bottom:10px}
+.tag.real{background:var(--green-soft);color:var(--green)}
+.tag.risk{background:var(--red-soft);color:var(--red)}
+.tag.avatar{background:var(--gold-soft);color:#6b4a05}
+.sample b{font-size:20px;display:block;line-height:1.3}
+.sample span{color:var(--ink-2);font-size:15.5px}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:20px}
+.btn{all:unset;cursor:pointer;background:var(--teal);color:#fff;font-weight:800;font-size:19px;
+  padding:15px 28px;border-radius:14px;display:inline-flex;gap:10px;align-items:center}
+.btn:hover{background:var(--teal-dark)}
+.btn[disabled]{background:#9db4ad;cursor:not-allowed}
+.btn.ghost{background:#fff;color:var(--ink);border:2px solid var(--ink)}
+.btn.danger{background:var(--red)}
+.btn.small{font-size:16.5px;padding:10px 18px}
+label{font-weight:700;display:block;margin:0 0 8px}
+input[type="text"],input[type="number"],textarea{width:100%;font:inherit;font-size:19px;
+  padding:14px 16px;border:2px solid var(--ink-2);border-radius:12px;background:#fff;color:var(--ink)}
+textarea{min-height:96px}
+.hint{font-size:15.5px;color:var(--ink-2);margin-top:8px}
+.transcript{font-size:clamp(26px,3.4vw,38px);font-weight:800;line-height:1.25;margin:6px 0}
+.conf{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0}
+.meter{flex:1;min-width:200px;height:18px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff}
+.meter i{display:block;height:100%;background:repeating-linear-gradient(45deg,var(--teal) 0 12px,#0e8577 12px 24px)}
+.meter.low i{background:repeating-linear-gradient(45deg,var(--red) 0 12px,#d14a43 12px 24px)}
+.pill{font-weight:800;padding:5px 14px;border-radius:999px;font-size:15.5px}
+.pill.ok{background:var(--green-soft);color:var(--green)}
+.pill.bad{background:var(--red-soft);color:var(--red)}
+.pill.wait{background:var(--gold-soft);color:#6b4a05}
+.field{border:2.5px solid var(--gold);background:#fffaf0;border-radius:16px;padding:20px;margin:14px 0}
+.field.confirmed{border-color:var(--green);background:var(--green-soft)}
+.field.rejected{border-color:var(--red);background:var(--red-soft)}
+.field .flabel{font-size:14px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-2)}
+.field .fvalue{font-size:32px;font-weight:900;line-height:1.2;margin:4px 0}
+.field p{margin:6px 0 14px;font-size:19px}
+.gate{border-radius:16px;padding:22px;font-size:20px;margin:18px 0;border:2.5px solid}
+.gate.block{background:var(--red-soft);border-color:var(--red)}
+.gate.review{background:#fff7e0;border-color:var(--gold)}
+.gate.allow{background:var(--green-soft);border-color:var(--green)}
+.gate b{font-size:24px}
+.receipt{border:2.5px dashed var(--ink-2);border-radius:16px;padding:24px;background:#fff}
+.receipt code{word-break:break-all;font-size:15px;background:var(--paper);padding:3px 8px;border-radius:8px}
+.audit{font-size:16.5px}
+.audit li{margin:6px 0}
+.big-caption{font-size:clamp(30px,4.5vw,52px);font-weight:900;line-height:1.2;text-align:center;
+  padding:34px 20px;background:var(--ink);color:#fff;border-radius:16px;min-height:150px;
+  display:grid;place-items:center}
+video{width:100%;max-height:420px;border-radius:16px;background:#000}
+.hidden{display:none!important}
+.view{display:none}.view.on{display:block}
+.receipt-item{border:1.5px solid var(--line);border-radius:14px;padding:16px 20px;margin:12px 0;background:#fff}
+footer{color:var(--ink-2);font-size:15.5px;margin-top:44px;border-top:1.5px solid var(--line);padding-top:20px}
+@media (max-width:860px){
+  .layout{grid-template-columns:1fr}
+  aside{position:static;height:auto}
+  nav{flex-direction:row;flex-wrap:wrap}
+  .side-note{display:none}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the counter</a>
+<div class="layout">
+<aside>
+  <div class="brand">
+    <div class="mark" aria-hidden="true">🤟</div>
+    <div><h1>CounterSign</h1><p>ASL service counter<br>with a confirmation gate</p></div>
+  </div>
+  <nav aria-label="CounterSign sections">
+    <button data-view="counter" aria-current="page">🧾 Service counter</button>
+    <button data-view="receipts">🗂️ Receipts <span class="badge" id="receipt-count">0</span></button>
+    <button data-view="how">🛡️ How the gate works</button>
+    <button data-view="access">♿ Accessibility</button>
+  </nav>
+  <div class="side-note">
+    <strong>Nothing is charged, booked or agreed</strong> until the signer confirms
+    money, medication, allergy and consent — one field at a time.
+  </div>
+</aside>
+
+<main id="main">
+  <!-- ================= COUNTER ================= -->
+  <section class="view on" id="view-counter" aria-label="Service counter">
+    <div class="hero">
+      <h2>Sign it. See it. <em>Confirm it</em> — before anything happens.</h2>
+      <p>CounterSign translates ASL at a service counter with Sign-Speak IRIS&nbsp;5, then stops.
+      Amounts, medication, allergies and consent must be confirmed individually by the signer.
+      No confirmation, no receipt.</p>
+      <div class="stats" aria-label="Measured on official Sign-Speak sample videos">
+        <div class="stat"><b>3 / 3</b><span>real-signer samples, correct meaning</span></div>
+        <div class="stat"><b>0.916–0.999</b><span>translation confidence, measured</span></div>
+        <div class="stat"><b>12 / 12</b><span>adversarial gate tests blocked</span></div>
+        <div class="stat"><b>0</b><span>receipts without confirmation</span></div>
+      </div>
+    </div>
+
+    <div class="steps" id="steps" aria-label="Progress">
+      <div class="step on" data-step="1">1 · Sign</div>
+      <div class="step" data-step="2">2 · Translation</div>
+      <div class="step" data-step="3">3 · Confirm each field</div>
+      <div class="step" data-step="4">4 · Receipt</div>
+    </div>
+
+    <div class="card" id="step-sign">
+      <h3>1 · The signer signs</h3>
+      <p class="sub">Judges: pick a sample — no ASL needed. The first three are official
+      Sign-Speak sample videos, translated live by IRIS&nbsp;5 during our spike; the exact
+      measured transcript and confidence are replayed here. The last two are the high-risk
+      cases the gate exists for.</p>
+      <div class="samples" id="samples" role="group" aria-label="Sample signed messages"></div>
+
+      <div class="row">
+        <div style="flex:1;min-width:240px">
+          <label for="expected">Staff: expected amount in dollars (optional)</label>
+          <input type="number" id="expected" min="0" step="0.01" inputmode="decimal"
+                 placeholder="e.g. 15 — a different signed amount will be blocked">
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn" id="translate-btn" disabled>Translate with IRIS 5 →</button>
+        <button class="btn ghost" id="upload-btn" type="button">Upload a signed video</button>
+        <input type="file" id="upload" accept="video/*" class="hidden" aria-label="Upload a signed video">
+      </div>
+      <p class="hint" id="api-note">Sample mode runs fully in your browser. Live upload uses the
+      server-side <code>/api/translate</code> route when this app is deployed with a Sign-Speak key —
+      the key never reaches the browser.</p>
+      <div id="sign-status" aria-live="polite"></div>
+    </div>
+
+    <div class="card hidden" id="step-translation">
+      <h3>2 · What IRIS 5 understood</h3>
+      <p class="transcript" id="transcript"></p>
+      <div class="conf">
+        <span class="pill ok" id="conf-pill"></span>
+        <div class="meter" id="conf-meter" role="img" aria-label="Translation confidence"><i></i></div>
+        <span id="conf-text"></span>
+      </div>
+      <p class="hint" id="latency-note"></p>
+    </div>
+
+    <div class="card hidden" id="step-confirm">
+      <h3>3 · Confirm each high-risk field</h3>
+      <p class="sub">There is deliberately <strong>no “confirm all” button</strong>.
+      Each field below needs its own yes from the signer. One “no” stops everything.</p>
+      <div id="fields"></div>
+      <div class="gate review" id="gate-box" aria-live="polite"></div>
+      <div class="row">
+        <button class="btn" id="receipt-btn" disabled>Create receipt</button>
+        <button class="btn ghost" id="reset-btn" type="button">Start over</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="step-receipt">
+      <h3>4 · Receipt</h3>
+      <div class="receipt" id="receipt-box"></div>
+    </div>
+
+    <div class="card">
+      <h3>Staff reply — big captions + ASL avatar</h3>
+      <p class="sub">Staff type a reply. It appears as large captions immediately, and as a
+      signed avatar video when the server route is live.</p>
+      <label for="reply">Staff reply</label>
+      <textarea id="reply">Your total is fifteen dollars. Please confirm the amount on your screen.</textarea>
+      <div class="row">
+        <button class="btn" id="caption-btn">Show captions</button>
+        <button class="btn ghost" id="avatar-btn" type="button">Generate ASL avatar</button>
+      </div>
+      <div class="big-caption hidden" id="caption" aria-live="polite" style="margin-top:20px"></div>
+      <div id="avatar-box" style="margin-top:16px" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ================= RECEIPTS ================= -->
+  <section class="view" id="view-receipts" aria-label="Receipts">
+    <div class="hero"><h2>Receipts &amp; audit log</h2>
+    <p>Every receipt carries a SHA-256 hash of exactly what was confirmed.
+    Blocked attempts are logged too — a refusal is evidence, not an error.</p></div>
+    <div id="receipt-list"><p>No receipts yet. Complete a counter session first.</p></div>
+    <div class="card"><h3>Audit log</h3><ul class="audit" id="audit-list"></ul></div>
+  </section>
+
+  <!-- ================= HOW ================= -->
+  <section class="view" id="view-how" aria-label="How the gate works">
+    <div class="hero"><h2>How the gate works</h2>
+    <p>Translation is probabilistic. A payment, a prescription or a consent is not.
+    CounterSign puts a deterministic gate between the two.</p></div>
+    <div class="card">
+      <h3>The four rules</h3>
+      <ol style="font-size:20px;line-height:1.7">
+        <li><strong>Extract deterministically.</strong> Amounts (including “fifteen dollars”),
+        medication, allergies and consent/refusal are pulled from the transcript by fixed rules —
+        same transcript, same fields, every time.</li>
+        <li><strong>Confirm individually.</strong> No “confirm all”. The signer answers each
+        high-risk field on its own. One rejection blocks the whole transaction.</li>
+        <li><strong>Low confidence never passes.</strong> Below 0.85 confidence the gate stays
+        shut even if every field was tapped — re-sign instead.</li>
+        <li><strong>Expected ≠ signed means stop.</strong> If staff expect $15 and the signer
+        signed $50, the gate blocks and says why, before any money moves.</li>
+      </ol>
+      <p>Measured on official Sign-Speak samples with <code>iris.5.view</code>: correct meaning
+      3/3, confidence 0.916–0.999, server latency 13–15s per short clip — so the counter is
+      designed around an honest “translating…” state, not fake real-time. One sample shifted
+      tense (“I ate” → “I'm eating”): exactly the kind of small error the gate catches when it
+      touches money, medicine or consent. Adversarial suite: 12/12 cases blocked correctly
+      (<code>npm test</code> in the repo).</p>
+    </div>
+  </section>
+
+  <!-- ================= ACCESS ================= -->
+  <section class="view" id="view-access" aria-label="Accessibility">
+    <div class="hero"><h2>Accessibility is the product</h2>
+    <p>Built for a Deaf signer standing at a real counter, and for staff who do not sign.</p></div>
+    <div class="card">
+      <ul style="font-size:20px;line-height:1.75">
+        <li>Large type (19px base, 32px+ for amounts), high contrast, status shown with
+        words and symbols — never colour alone.</li>
+        <li>Full keyboard operation with a thick visible focus ring; skip link; live regions
+        announce translation, gate decisions and captions.</li>
+        <li>One decision per field, plain-language prompts (“The amount is 50 dollars.
+        Is that exactly right?”).</li>
+        <li>Staff replies as room-readable captions; ASL avatar when the server route is live.</li>
+        <li>Honest waiting state for the measured 13–15s translation latency.</li>
+      </ul>
+      <p><strong>Honest limit:</strong> this prototype has not yet been tested with Deaf users.
+      That feedback is a hard gate before submission — we would rather say so than claim it.</p>
+    </div>
+  </section>
+
+  <footer>
+    CounterSign · IRIS 5 Hackathon prototype · Translation by Sign-Speak <code>iris.5.view</code> ·
+    Sample videos: official Sign-Speak “SDK sentences” set · No receipt exists until the signer confirms.
+  </footer>
+</main>
+</div>
+
+<script type="module">
+import { extractFields, gateDecision, receiptHash, CONFIDENCE_FLOOR } from "./gate.js";
+
+const SAMPLES = [
+  { id:"water", tag:"real", tagText:"Real signer · official sample",
+    title:"“He drinks water”", note:"Measured: exact transcript, confidence 0.999",
+    transcript:"He drinks water.", confidence:0.999, latency:"Server 14s · measured 18 Dec 2026" },
+  { id:"how", tag:"real", tagText:"Real signer · official sample",
+    title:"“How are you”", note:"Measured: exact transcript, confidence 0.916",
+    transcript:"How are you?", confidence:0.916, latency:"Server 13s · measured 18 Dec 2026" },
+  { id:"apple", tag:"real", tagText:"Real signer · official sample",
+    title:"“I ate an apple”", note:"Measured: tense shifted — “I'm eating an apple”, 0.979",
+    transcript:"I'm eating an apple.", confidence:0.979, latency:"Server 15s · measured 18 Dec 2026" },
+  { id:"refuse", tag:"risk", tagText:"High risk · refusal + allergy",
+    title:"“I do not agree to pay fifty dollars. I am allergic to penicillin.”",
+    note:"Avatar round-trip measured: refusal, $50 and allergy all preserved, 0.949",
+    transcript:"I don't agree to pay $50. I'm allergic to penicillin.", confidence:0.949,
+    latency:"Server 19s · avatar round-trip, measured" },
+  { id:"nearmiss", tag:"risk", tagText:"High risk · $15 vs $50 trap",
+    title:"“Yes, I agree. Please charge fifteen dollars, not fifty.”",
+    note:"Try it with staff expected amount 50 — the gate must block. Measured 0.925",
+    transcript:"Yes, I agree. My price is $15, not $50.", confidence:0.925,
+    latency:"Server 15s · avatar round-trip, measured" },
+  { id:"lowconf", tag:"avatar", tagText:"Adversarial · low confidence",
+    title:"Blurry signing, shaky camera",
+    note:"Confidence 0.62 — the gate must refuse even if every field is tapped",
+    transcript:"I agree to pay $20 for insulin.", confidence:0.62,
+    latency:"Simulated low-confidence case for the gate" },
+];
+
+const $ = (s) => document.querySelector(s);
+let selected = null, current = null, confirmations = {};
+const receipts = [], audit = [];
+
+function logAudit(text){
+  audit.unshift(`${new Date().toLocaleTimeString()} — ${text}`);
+  $("#audit-list").innerHTML = audit.map(a => `<li>${a}</li>`).join("");
+}
+function setStep(n){
+  document.querySelectorAll(".step").forEach(el => {
+    const s = +el.dataset.step;
+    el.className = "step" + (s === n ? " on" : s < n ? " done" : "");
+  });
+}
+
+/* nav */
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach(b => b.removeAttribute("aria-current"));
+    btn.setAttribute("aria-current", "page");
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+    $("#view-" + btn.dataset.view).classList.add("on");
+    $("#main").scrollIntoView({ behavior: "smooth" });
+  });
+});
+
+/* samples */
+const samplesEl = $("#samples");
+for (const s of SAMPLES) {
+  const b = document.createElement("button");
+  b.className = "sample"; b.setAttribute("aria-pressed", "false");
+  b.innerHTML = `<span class="tag ${s.tag}">${s.tagText}</span><b>${s.title}</b><span>${s.note}</span>`;
+  b.addEventListener("click", () => {
+    selected = s;
+    samplesEl.querySelectorAll(".sample").forEach(x => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true");
+    $("#translate-btn").disabled = false;
+    $("#sign-status").innerHTML = `<p class="hint">Selected: ${s.title}. Press Translate.</p>`;
+  });
+  samplesEl.appendChild(b);
+}
+
+function showTranslation(transcript, confidence, latencyNote) {
+  current = { transcript, confidence };
+  confirmations = {};
+  setStep(2);
+  $("#step-translation").classList.remove("hidden");
+  $("#transcript").textContent = `“${transcript}”`;
+  const low = confidence < CONFIDENCE_FLOOR;
+  const pill = $("#conf-pill");
+  pill.className = "pill " + (low ? "bad" : "ok");
+  pill.textContent = low ? "✕ Below confidence floor" : "✓ Confidence OK";
+  const meter = $("#conf-meter");
+  meter.className = "meter" + (low ? " low" : "");
+  meter.querySelector("i").style.width = Math.round(confidence * 100) + "%";
+  meter.setAttribute("aria-label", `Translation confidence ${confidence.toFixed(3)}`);
+  $("#conf-text").textContent = confidence.toFixed(3) + ` (floor ${CONFIDENCE_FLOOR})`;
+  $("#latency-note").textContent = latencyNote || "";
+  renderFields();
+  $("#step-confirm").classList.remove("hidden");
+  $("#step-confirm").scrollIntoView({ behavior: "smooth" });
+  logAudit(`Translation shown: “${transcript}” confidence ${confidence.toFixed(3)}`);
+}
+
+function renderFields() {
+  const { fields } = extractFields(current.transcript, current.confidence);
+  const box = $("#fields");
+  if (!fields.length) {
+    box.innerHTML = `<p style="font-size:20px">✓ No money, medication, allergy or consent in this
+      message — nothing high-risk to confirm.</p>`;
+  } else {
+    box.innerHTML = "";
+    for (const f of fields) {
+      const state = confirmations[f.id];
+      const div = document.createElement("div");
+      div.className = "field" + (state ? " " + state : "");
+      div.innerHTML = `
+        <div class="flabel">${f.label} · high risk</div>
+        <div class="fvalue">${f.value}</div>
+        <p>${f.prompt}</p>
+        <div class="row" style="margin-top:0">
+          <button class="btn small" data-act="confirmed" ${state === "confirmed" ? "disabled" : ""}>
+            ${state === "confirmed" ? "✓ Confirmed by signer" : "✓ Yes, exactly right"}</button>
+          <button class="btn small danger" data-act="rejected" ${state === "rejected" ? "disabled" : ""}>
+            ${state === "rejected" ? "✕ Rejected — stopped" : "✕ No, that is wrong"}</button>
+        </div>`;
+      div.querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => {
+        confirmations[f.id] = btn.dataset.act;
+        logAudit(`Field ${f.label} “${f.value}” ${btn.dataset.act} by signer`);
+        renderFields();
+      }));
+      box.appendChild(div);
+    }
+  }
+  updateGate();
+}
+
+function updateGate() {
+  const expected = $("#expected").value;
+  const d = gateDecision({ transcript: current.transcript, confidence: current.confidence,
+                           confirmations, expectedAmount: expected === "" ? null : Number(expected) });
+  const box = $("#gate-box");
+  const msgs = {
+    "low-confidence": "confidence is below the 0.85 floor — please sign again in better light",
+    "field-rejected": "the signer rejected a field — nothing proceeds, start the message again",
+    "amount-mismatch": `signed amount does not match the staff expected amount of $${Number(expected).toFixed(2)}`,
+    "awaiting-confirmation": "waiting for the signer to confirm each field above",
+    "empty-transcript": "no translation yet",
+  };
+  box.className = "gate " + (d.allowed ? "allow" : d.status === "REVIEW" ? "review" : "block");
+  box.innerHTML = d.allowed
+    ? `<b>✓ ALLOW</b> — every high-risk field confirmed. A receipt may now be created.`
+    : `<b>${d.status === "REVIEW" ? "◐ REVIEW" : "✕ BLOCK"}</b> — ` +
+      d.reasons.map(r => msgs[r] || r).join("; ") + `. No receipt can be created.`;
+  $("#receipt-btn").disabled = !d.allowed;
+  if (d.allowed) setStep(4); else setStep(3);
+  return d;
+}
+$("#expected").addEventListener("input", () => { if (current) updateGate(); });
+
+$("#translate-btn").addEventListener("click", () => {
+  if (!selected) return;
+  $("#sign-status").innerHTML = `<p class="hint">Translating with iris.5.view… (measured server time 13–19s for short clips)</p>`;
+  $("#translate-btn").disabled = true;
+  setTimeout(() => {
+    $("#translate-btn").disabled = false;
+    $("#sign-status").innerHTML = "";
+    showTranslation(selected.transcript, selected.confidence, selected.latency);
+  }, 900);
+});
+
+/* live upload via server route (key stays server-side) */
+$("#upload-btn").addEventListener("click", () => $("#upload").click());
+$("#upload").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $("#sign-status").innerHTML = `<p class="hint">Uploading and translating “${file.name}”… this can take ~20 seconds.</p>`;
+  try {
+    const res = await fetch("/api/translate", { method: "POST", body: file,
+      headers: { "Content-Type": file.type || "video/mp4" } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
+    const data = await res.json();
+    $("#sign-status").innerHTML = "";
+    showTranslation(data.transcript, data.confidence, `Live IRIS 5 · server ${data.serverSeconds ?? "?"}s`);
+  } catch (err) {
+    $("#sign-status").innerHTML = `<p class="hint">✕ Live translation is not available on this
+      deployment (${err.message}). Sample mode above works fully; the server route activates
+      when deployed with a Sign-Speak key.</p>`;
+    logAudit(`Live upload unavailable: ${err.message}`);
+  }
+});
+
+$("#receipt-btn").addEventListener("click", async () => {
+  const d = updateGate();
+  if (!d.allowed) return;
+  const payload = {
+    transcript: current.transcript, confidence: current.confidence,
+    fields: d.fields.map(f => ({ type: f.type, value: f.value, confirmed: true })),
+    expectedAmount: $("#expected").value === "" ? null : Number($("#expected").value),
+    createdAt: new Date().toISOString(),
+  };
+  const hash = await receiptHash(payload);
+  const receipt = { ...payload, hash };
+  receipts.unshift(receipt);
+  $("#receipt-count").textContent = receipts.length;
+  $("#step-receipt").classList.remove("hidden");
+  $("#receipt-box").innerHTML = `
+    <p style="font-size:22px;margin-top:0"><b>✓ Confirmed at the counter</b></p>
+    <p>“${receipt.transcript}”</p>
+    <ul>${receipt.fields.map(f => `<li>${f.type}: <b>${f.value}</b> — confirmed by signer</li>`).join("") || "<li>No high-risk fields</li>"}</ul>
+    <p>Confidence ${receipt.confidence.toFixed(3)} · ${new Date(receipt.createdAt).toLocaleString()}</p>
+    <p>SHA-256 <code>${hash}</code></p>`;
+  $("#receipt-list").innerHTML = receipts.map(r => `
+    <div class="receipt-item"><b>“${r.transcript}”</b><br>
+    ${r.fields.map(f => `${f.type}: ${f.value}`).join(" · ") || "No high-risk fields"}<br>
+    <code style="word-break:break-all;font-size:14px">${r.hash}</code></div>`).join("");
+  logAudit(`Receipt created, hash ${hash.slice(0, 16)}…`);
+  $("#step-receipt").scrollIntoView({ behavior: "smooth" });
+});
+
+$("#reset-btn").addEventListener("click", () => {
+  current = null; confirmations = {};
+  ["step-translation", "step-confirm", "step-receipt"].forEach(id => $("#" + id).classList.add("hidden"));
+  setStep(1);
+  logAudit("Counter reset");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+/* staff reply */
+$("#caption-btn").addEventListener("click", () => {
+  const cap = $("#caption");
+  cap.textContent = $("#reply").value;
+  cap.classList.remove("hidden");
+  logAudit("Staff reply shown as captions");
+});
+$("#avatar-btn").addEventListener("click", async () => {
+  const box = $("#avatar-box");
+  box.innerHTML = `<p class="hint">Generating ASL avatar…</p>`;
+  try {
+    const res = await fetch("/api/avatar", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("#reply").value }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
+    const data = await res.json();
+    box.innerHTML = `<video controls autoplay muted playsinline src="${data.videoUrl}"></video>`;
+    logAudit("ASL avatar generated");
+  } catch (err) {
+    box.innerHTML = `<p class="hint">✕ Avatar route is not live on this deployment (${err.message}).
+      Captions above already complete the reply; the avatar activates with the server key.</p>`;
+  }
+});
+
+logAudit("Counter opened");
+</script>
+</body>
+</html>
